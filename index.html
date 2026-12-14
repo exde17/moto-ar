@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Moto AR</title>
+  <style>
+    :root { --bg: #0d0d0d; --fg: #f4f4f6; --muted: #9a9aa5; --purple: #7b2ff7; --fuchsia: #d0169e; --orange: #ff7a00; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif; overflow: hidden; }
+    #stage { position: fixed; inset: 0; }
+    #stage canvas, #stage video { touch-action: none; }
+
+    .overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 28px; text-align: center; background: radial-gradient(ellipse at 50% 30%, #2a0f3d 0%, var(--bg) 65%); z-index: 20; }
+    .overlay h1 { margin: 0; font-size: 30px; font-weight: 800; letter-spacing: -0.02em; }
+    .overlay h1 span { background: linear-gradient(90deg, var(--purple), var(--fuchsia), var(--orange)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+    .overlay p { margin: 0; color: var(--muted); max-width: 340px; line-height: 1.5; font-size: 15px; }
+    .overlay .err { color: #ff8a8a; }
+    .hidden { display: none !important; }
+
+    button { font: inherit; font-weight: 600; border: 0; border-radius: 999px; padding: 14px 24px; cursor: pointer; color: #fff; }
+    .primary { background: linear-gradient(90deg, var(--purple), var(--fuchsia), var(--orange)); min-width: 240px; font-size: 16px; }
+    .ghost { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); }
+
+    #controls { position: fixed; left: 0; right: 0; bottom: max(18px, env(safe-area-inset-bottom)); display: flex; gap: 10px; justify-content: center; z-index: 10; }
+    #controls button { backdrop-filter: blur(10px); background: rgba(13,13,13,0.6); border: 1px solid rgba(255,255,255,0.18); padding: 12px 18px; font-size: 14px; }
+    #controls button.on { border-color: var(--fuchsia); box-shadow: 0 0 0 1px var(--fuchsia) inset; }
+
+    #hint { position: fixed; top: max(16px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); padding: 10px 16px; border-radius: 999px; background: rgba(13,13,13,0.65); backdrop-filter: blur(10px); font-size: 14px; z-index: 10; white-space: nowrap; }
+  </style>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
+      "mindar-image-three": "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="stage"></div>
+
+  <div id="start" class="overlay">
+    <h1>Moto <span>AR</span></h1>
+    <p id="startMsg">Apunta la cámara a la tarjeta impresa (la del QR). La moto aparecerá encima, se desarmará en piezas y se volverá a armar.</p>
+    <button id="btnAR" class="primary">Abrir cámara</button>
+    <button id="btnPreview" class="ghost">Ver en 3D sin cámara</button>
+  </div>
+
+  <div id="hint" class="hidden"></div>
+
+  <div id="controls" class="hidden">
+    <button id="btnToggle">💥 Desarmar</button>
+    <button id="btnAuto" class="on">🔁 Auto</button>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+    import { buildMoto, loadGLBMoto, Exploder, makeShadow } from './moto.js';
+
+    const params = new URLSearchParams(location.search);
+    const MODEL_URL = params.get('model');            // opcional: ?model=moto.glb
+    const TARGET_URL = params.get('target') || './targets.mind';
+    const AR_SCALE = 0.85;                            // tamaño de la moto respecto al ancho de la tarjeta
+
+    const $ = (id) => document.getElementById(id);
+    const stageEl = $('stage');
+    let exploder;
+
+    // ── Moto + sombra + giro ──────────────────────────────────────────
+    async function createRig() {
+      const { root, parts } = MODEL_URL ? await loadGLBMoto(MODEL_URL) : buildMoto();
+      exploder = new Exploder(root, parts);
+
+      const spin = new THREE.Group();
+      spin.add(root);
+      const rig = new THREE.Group();
+      rig.add(makeShadow(1.25), spin);
+
+      // pequeño "pulso" al terminar de armarse
+      let pulse = 1;
+      exploder.onAssembled = () => (pulse = 0);
+      rig.userData.tick = (dt) => {
+        exploder.update(dt);
+        spin.rotation.y += dt * 0.35;
+        if (pulse < 1) {
+          pulse = Math.min(1, pulse + dt / 0.4);
+          spin.scale.setScalar(1 + Math.sin(pulse * Math.PI) * 0.06);
+        }
+        updateToggleLabel();
+      };
+      return rig;
+    }
+
+    function addLights(scene, renderer) {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      scene.add(new THREE.HemisphereLight(0xffffff, 0x332244, 0.8));
+      const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+      sun.position.set(1, 2, 1.5);
+      scene.add(sun);
+    }
+
+    // ── UI ────────────────────────────────────────────────────────────
+    function updateToggleLabel() {
+      $('btnToggle').textContent = exploder.state ? '🔧 Armar' : '💥 Desarmar';
+      $('btnAuto').classList.toggle('on', exploder.auto);
+    }
+    $('btnToggle').onclick = () => { exploder.setAuto(false); exploder.toggle(); };
+    $('btnAuto').onclick = () => exploder.setAuto(!exploder.auto);
+
+    function showHint(text) {
+      $('hint').textContent = text;
+      $('hint').classList.toggle('hidden', !text);
+    }
+    function showStartError(msg) {
+      $('start').classList.remove('hidden');
+      $('startMsg').innerHTML = msg;
+      $('startMsg').classList.add('err');
+    }
+
+    // ── Modo AR (cámara + tarjeta) ───────────────────────────────────
+    async function startAR() {
+      if (!window.isSecureContext) {
+        return showStartError('La cámara solo funciona con <b>https://</b>. Publica esta carpeta en un hosting con HTTPS.');
+      }
+      const res = await fetch(TARGET_URL, { method: 'GET', cache: 'no-store' }).catch(() => null);
+      if (!res || !res.ok) {
+        return showStartError('Falta el archivo <b>targets.mind</b>. Créalo en <a href="marcador.html" style="color:#ff7a00">marcador.html</a> y súbelo junto a esta página.');
+      }
+
+      $('start').classList.add('hidden');
+      showHint('Cargando…');
+      const { MindARThree } = await import('mindar-image-three');
+      const mindar = new MindARThree({
+        container: stageEl,
+        imageTargetSrc: TARGET_URL,
+        uiScanning: 'no',
+        uiLoading: 'no',
+        filterMinCF: 0.0001,
+        filterBeta: 0.001,
+      });
+      const { renderer, scene, camera } = mindar;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      addLights(scene, renderer);
+
+      const rig = await createRig();
+      // La tarjeta es el plano XY del ancla; la moto (Y arriba) se para sobre ella.
+      rig.rotation.x = Math.PI / 2;
+      rig.scale.setScalar(AR_SCALE);
+      const anchor = mindar.addAnchor(0);
+      anchor.group.add(rig);
+      anchor.onTargetFound = () => showHint('');
+      anchor.onTargetLost = () => showHint('📷 Apunta a la tarjeta');
+
+      try {
+        await mindar.start();
+      } catch (e) {
+        console.error(e);
+        return showStartError('No se pudo abrir la cámara. Revisa los permisos del navegador e inténtalo de nuevo.');
+      }
+      showHint('📷 Apunta a la tarjeta');
+      $('controls').classList.remove('hidden');
+
+      const clock = new THREE.Clock();
+      renderer.setAnimationLoop(() => {
+        rig.userData.tick(Math.min(clock.getDelta(), 0.05));
+        renderer.render(scene, camera);
+      });
+    }
+
+    // ── Modo vista previa (sin cámara) ───────────────────────────────
+    async function startPreview() {
+      $('start').classList.add('hidden');
+      const renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+      renderer.setSize(innerWidth, innerHeight);
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      stageEl.appendChild(renderer.domElement);
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0d0d0d);
+      addLights(scene, renderer);
+
+      const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.01, 50);
+      camera.position.set(1.5, 1.0, 1.7);
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.target.set(0, 0.35, 0);
+      controls.enableDamping = true;
+      controls.minDistance = 0.8;
+      controls.maxDistance = 5;
+
+      const floor = new THREE.Mesh(new THREE.CircleGeometry(1.4, 64), new THREE.MeshStandardMaterial({ color: 0x18181c, roughness: 0.9 }));
+      floor.rotation.x = -Math.PI / 2;
+      scene.add(floor);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(1.38, 1.4, 96), new THREE.MeshBasicMaterial({ color: 0xd0169e }));
+      ring.rotation.x = -Math.PI / 2; ring.position.y = 0.001;
+      scene.add(ring);
+
+      const rig = await createRig();
+      scene.add(rig);
+
+      addEventListener('resize', () => {
+        camera.aspect = innerWidth / innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(innerWidth, innerHeight);
+      });
+      $('controls').classList.remove('hidden');
+
+      const frame = (dt) => {
+        rig.userData.tick(dt);
+        controls.update();
+        renderer.render(scene, camera);
+      };
+      // ?debug=1 → window.__step(segundos) avanza la animación a mano
+      if (params.get('debug')) window.__step = (s) => { for (let t = 0; t < s; t += 0.05) frame(0.05); return exploder.state; };
+
+      const clock = new THREE.Clock();
+      renderer.setAnimationLoop(() => frame(Math.min(clock.getDelta(), 0.05)));
+    }
+
+    $('btnAR').onclick = () => startAR().catch((e) => { console.error(e); showStartError('Error: ' + e.message); });
+    $('btnPreview').onclick = () => { stageEl.innerHTML = ''; startPreview(); };
+    if (params.get('modo') === '3d') startPreview();
+  </script>
+</body>
+</html>

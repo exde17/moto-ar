@@ -1,0 +1,68 @@
+# Moto AR: escaneas un QR y ves una moto 3D que se desarma y se vuelve a armar
+
+## Cómo funciona
+
+1. Imprimes una **tarjeta** con un QR.
+2. Escaneas el QR con el celular y se abre la página web (no hay que instalar ninguna app).
+3. Tocas **Abrir cámara** y apuntas a la misma tarjeta: la moto aparece parada encima.
+4. Se desarma en piezas que flotan y luego se vuelve a armar, en bucle. También puedes
+   usar los botones **Desarmar / Armar** y **Auto**.
+
+Funciona en Android (Chrome) y en iPhone (Safari). Usa [MindAR](https://hiukim.github.io/mind-ar-js-doc/)
+para el seguimiento de imagen y [three.js](https://threejs.org) para el 3D.
+
+## Archivos
+
+| Archivo | Para qué sirve |
+|---|---|
+| `index.html` | Visor AR. El QR lleva a esta página. |
+| `moto.js` | La moto 3D (hecha con código) y la animación de despiece. |
+| `marcador.html` | Genera la tarjeta con el QR y el archivo `targets.mind`. |
+| `targets.mind` | *(lo generas tú)* La "huella" de la tarjeta que la cámara reconoce. |
+
+## Pasos para publicarlo
+
+La cámara del celular **solo funciona con HTTPS**, así que la carpeta tiene que estar en un hosting.
+
+1. **Publica la carpeta** en cualquier hosting con HTTPS, por ejemplo:
+   - **Firebase Hosting**: `firebase init hosting` (public dir = esta carpeta), luego `firebase deploy`.
+   - **Netlify Drop** (https://app.netlify.com/drop): arrastra la carpeta.
+   - **GitHub Pages**.
+2. Abre `https://TU-DOMINIO/marcador.html`. La URL del QR ya viene puesta con tu `index.html`.
+3. Pulsa **1 · Descargar tarjeta (PNG)** y **2 · Generar targets.mind** (tarda entre 10 y 40 s).
+4. Sube `targets.mind` a la misma carpeta que `index.html` y publica de nuevo.
+5. Imprime la tarjeta (mínimo unos 10 cm de ancho, en papel mate para que no brille).
+
+> Si ya sabes la URL final (por ejemplo `mi-proyecto.web.app`), puedes generar la tarjeta en local
+> escribiendo esa URL y publicar una sola vez.
+
+**Importante:** `targets.mind` corresponde a *esa* tarjeta exacta. Si cambias la URL o el diseño,
+genera los dos archivos otra vez.
+
+## Probar en la computadora
+
+```powershell
+python -m http.server 8765
+```
+
+- `http://localhost:8765/index.html?modo=3d` → la moto en 3D sin cámara (puedes girarla con el mouse).
+- `http://localhost:8765/marcador.html` → generador de la tarjeta.
+
+## Usar una moto real (.glb)
+
+Descarga o exporta un modelo `.glb` (por ejemplo de Sketchfab o Blender), ponlo en la carpeta y abre:
+
+```
+index.html?model=moto.glb
+```
+
+Cada pieza del modelo (cada malla) se separa por su cuenta. Mientras más piezas tenga el modelo, mejor se ve
+el despiece. Para que el QR abra directamente ese modelo, pon en `marcador.html` la URL con `?model=moto.glb`.
+
+## Ajustes rápidos
+
+- **Colores de la moto**: `COLORS` al inicio de `moto.js`.
+- **Tamaño sobre la tarjeta**: `AR_SCALE` en `index.html`.
+- **Tiempos y distancia del despiece**: opciones de `new Exploder(...)` en `moto.js`
+  (`distance`, `explodeTime`, `assembleTime`, `holdTime`, `idleTime`).
+- **Velocidad de giro**: `spin.rotation.y += dt * 0.35` en `index.html`.
