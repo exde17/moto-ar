@@ -59,6 +59,40 @@ index.html?model=moto.glb
 Cada pieza del modelo (cada malla) se separa por su cuenta. Mientras más piezas tenga el modelo, mejor se ve
 el despiece. Para que el QR abra directamente ese modelo, pon en `marcador.html` la URL con `?model=moto.glb`.
 
+## Holograma con anuncio y sonido
+
+Cuando la cámara encuentra la tarjeta, aparece un presentador en holograma detrás de la moto y dice un
+anuncio de 17 segundos (inventado, de la "Nébula 650") con subtítulos. La moto se desarma en
+"Mírala por dentro", se vuelve a armar en "Y ahora, en segundos…" y acelera el motor en "¡lista para rodar!".
+Al terminar, el holograma se apaga y la moto sigue en bucle. El botón **▶ Anuncio** lo repite.
+
+| Archivo | Qué es |
+|---|---|
+| `holograma.mp4` | Video del presentador ya recortado: arriba la imagen, abajo la máscara (así la transparencia funciona en Android y iPhone). Incluye la voz. |
+| `guion.json` | Texto de cada frase, cuándo empieza y qué hace la moto en ese momento (`explode`, `assemble`). |
+| `holo.js` | Efecto holograma (tinte azul, líneas, brillo en el borde, proyector) y reproductor del anuncio. |
+| `sfx.js` | Sonidos generados en el navegador: aire al desarmar, golpes metálicos al encajar, motor y destellos. |
+
+La voz es sintética (voz neuronal en español `es-MX-JorgeNeural`), así que los labios del video no van
+sincronizados. Para que quede perfecto, graba un video nuevo leyendo el guion y vuelve a generarlo.
+
+### Rehacer el holograma con otro video
+
+Los scripts están en `herramientas/` (Python 3 + ffmpeg):
+
+```powershell
+python -m pip install "rembg[cpu]" edge-tts numpy pillow
+```
+
+1. Extrae los cuadros: `ffmpeg -i mi_video.mp4 -vf "fps=24,scale=540:960" TRABAJO/in/%04d.png`
+2. Voz y tiempos (edita las frases en `tts.py`): `python herramientas/tts.py TRABAJO/tts`
+3. Recorta a la persona: `python herramientas/segment.py TRABAJO/in TRABAJO/mask`
+4. Arma el video: `python herramientas/compose.py TRABAJO holograma.mp4`
+5. Copia `TRABAJO/tts/guion.json` junto a `index.html`.
+
+Si prefieres usar tu propia voz, cambia en `compose.py` el archivo `voz.wav` por el audio de tu video y
+ajusta los tiempos de `guion.json` a mano.
+
 ## Ajustes rápidos
 
 - **Colores de la moto**: `COLORS` al inicio de `moto.js`.

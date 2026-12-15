@@ -277,6 +277,7 @@ export class Exploder {
     this.trans = { start: 0, dur: 0.001, to: 0 };
     this.autoTimer = idleTime;
     this.onAssembled = null;
+    this.onPartLanded = null; // se llama cuando cada pieza vuelve a su lugar
     this._assembledFired = true;
 
     root.updateMatrixWorld(true);
@@ -311,7 +312,7 @@ export class Exploder {
         outQ: homeQ.clone().multiply(spin),
         delay: Math.random() * 0.45,
         phase: Math.random() * Math.PI * 2,
-        e: 0, from: 0,
+        e: 0, from: 0, landed: true,
       };
     });
   }
@@ -319,7 +320,7 @@ export class Exploder {
   go(to, dur) {
     this.state = to;
     this.trans = { start: this.time, dur, to };
-    this.items.forEach((it) => (it.from = it.e));
+    this.items.forEach((it) => { it.from = it.e; it.landed = to === 1; });
     if (to === 0) this._assembledFired = false;
   }
 
@@ -351,6 +352,10 @@ export class Exploder {
       if (local < 1) allDone = false;
       const k = to === 1 ? easeOutCubic(local) : easeInOutCubic(local);
       it.e = it.from + (to - it.from) * k;
+      if (to === 0 && !it.landed && local >= 1) {
+        it.landed = true;
+        this.onPartLanded && this.onPartLanded(it);
+      }
 
       it.obj.position.lerpVectors(it.homeP, it.outP, it.e);
       it.obj.quaternion.slerpQuaternions(it.homeQ, it.outQ, it.e);

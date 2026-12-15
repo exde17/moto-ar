@@ -1,0 +1,42 @@
+{
+  "voice": "es-MX-JorgeNeural",
+  "duration": 17.26,
+  "phrases": [
+    {
+      "text": "¡Hola! Te presento la Nébula 650.",
+      "cue": "intro",
+      "start": 0.6,
+      "end": 3.953
+    },
+    {
+      "text": "Mírala por dentro:",
+      "cue": "explode",
+      "start": 4.233,
+      "end": 5.219
+    },
+    {
+      "text": "motor bicilíndrico, chasis ligero y escape cromado.",
+      "cue": null,
+      "start": 5.499,
+      "end": 8.628
+    },
+    {
+      "text": "Y ahora, en segundos…",
+      "cue": "assemble",
+      "start": 8.908,
+      "end": 10.392
+    },
+    {
+      "text": "¡lista para rodar!",
+      "cue": null,
+      "start": 10.672,
+      "end": 11.619
+    },
+    {
+      "text": "Nébula 650. Escanea, mírala y sueña en grande.",
+      "cue": "outro",
+      "start": 11.899,
+      "end": 16.38
+    }
+  ]
+}
