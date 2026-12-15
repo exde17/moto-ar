@@ -93,6 +93,17 @@ python -m pip install "rembg[cpu]" edge-tts numpy pillow
 Si prefieres usar tu propia voz, cambia en `compose.py` el archivo `voz.wav` por el audio de tu video y
 ajusta los tiempos de `guion.json` a mano.
 
+## Tarjeta en la mesa o de frente
+
+La página mira con qué ángulo ves la tarjeta y coloca la escena sola (`placer.js`):
+
+- **Tarjeta en la mesa, vista inclinada:** la moto y el holograma se paran sobre la tarjeta.
+- **Tarjeta de frente** (en una pantalla, en la pared, en la mano o mirando desde arriba): la moto se para
+  sobre el borde de abajo y se ve de lado, con el holograma detrás.
+
+Si cambias el ángulo, pasa de un modo al otro con una transición suave. Para fijar uno a mano, agrega
+`?orientacion=mesa` o `?orientacion=pared` a la URL.
+
 ## Ajustes rápidos
 
 - **Colores de la moto**: `COLORS` al inicio de `moto.js`.

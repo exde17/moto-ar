@@ -68,12 +68,17 @@
     import { buildMoto, loadGLBMoto, Exploder, makeShadow } from './moto.js';
     import { createHologram, AdPlayer } from './holo.js';
     import { Sfx } from './sfx.js';
+    import { createPlacer } from './placer.js';
 
     const params = new URLSearchParams(location.search);
     const MODEL_URL = params.get('model');            // opcional: ?model=moto.glb
     const TARGET_URL = params.get('target') || './targets.mind';
     const MOTO_SCALE = 0.85;                          // tamaño de la moto respecto al ancho de la tarjeta
     const HOLO_POS = new THREE.Vector3(0, 0, -0.5);   // holograma detrás de la moto (hacia arriba de la tarjeta)
+    // Tarjeta vista de frente (pantalla, pared, en la mano): todo se para sobre el borde de abajo
+    const HOLO_POS_WALL = new THREE.Vector3(0, 0.22, -0.15);  // más alto, para que la cara asome sobre la moto
+    const WALL_OFFSET = new THREE.Vector3(0, -0.5, 0);
+    const FORCED = params.get('orientacion');         // opcional: ?orientacion=mesa | pared
 
     const $ = (id) => document.getElementById(id);
     const stageEl = $('stage');
@@ -221,10 +226,18 @@
       addLights(scene, renderer);
 
       const content = await createContent();
-      // La tarjeta es el plano XY del ancla; todo (Y arriba) se para sobre ella.
-      content.rotation.x = Math.PI / 2;
+      // La tarjeta es el plano XY del ancla. Dos formas de colocar la escena:
+      //  · mesa  (m=0): todo se para "saliendo" de la tarjeta, ideal si la miras inclinada
+      //  · pared (m=1): todo se para sobre el borde de abajo, ideal si la tarjeta te mira de frente
       const anchor = mindar.addAnchor(0);
-      anchor.group.add(content);
+      const orient = new THREE.Group();
+      orient.add(content);
+      anchor.group.add(orient);
+      const placer = createPlacer(anchor.group, orient, camera, {
+        forced: FORCED,
+        wallOffset: WALL_OFFSET,
+        onBlend: (m) => holo.group.position.lerpVectors(HOLO_POS, HOLO_POS_WALL, m),
+      });
 
       let seen = false;
       anchor.onTargetFound = () => {
@@ -248,7 +261,9 @@
 
       const clock = new THREE.Clock();
       renderer.setAnimationLoop(() => {
-        content.userData.tick(Math.min(clock.getDelta(), 0.05), camera);
+        const dt = Math.min(clock.getDelta(), 0.05);
+        placer.update(dt);
+        content.userData.tick(dt, camera);
         renderer.render(scene, camera);
       });
     }
